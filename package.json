@@ -1,0 +1,30 @@
+{
+  "name": "forest",
+  "version": "1.0.0",
+  "description": "\"# forest\"",
+  "main": "event.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kevin5450/forest.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/kevin5450/forest/issues"
+  },
+  "homepage": "https://github.com/kevin5450/forest#readme",
+  "dependencies": {
+    "chokidar": "^4.0.3",
+    "dotenv": "^17.2.1",
+    "express": "^5.1.0",
+    "mongodb": "^6.19.0",
+    "multer": "^2.1.1",
+    "socket.io": "^4.8.1",
+    "ws": "^8.18.3"
+  }
+}

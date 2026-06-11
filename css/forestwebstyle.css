@@ -52,36 +52,6 @@ body { background:#fff; padding:20px 50px; }
 .top-half { margin-top:10px; }
 .box5 img, .box6 img { width:100%; height:auto; max-width:100%; object-fit:contain; }
 
-/* === 그래프 전용 === */
-.mf-row3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; }
-
-.mf-card { display:flex; flex-direction:column; align-items:stretch; background:transparent; }
-
-.mf-plot {
-  width:100%; height:220px;        /* 고정 높이 필수 */
-  background:#111827; border-radius:8px; border:1px solid #e5e7eb;
-}
-
-.mf-cap {
-  margin-top:6px; font-size:12px; line-height:1.2;
-  text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-}
-
-/* 토글 */
-.mf-toggle-btn {
-  background:#f9f9f9; color:#333; border:1px solid #ddd; border-radius:8px; padding:6px 10px; cursor:pointer;
-}
-.mf-toggle-menu {
-  display:none; position:absolute; right:0; top:30px;
-  min-width:160px; background:#fff; border:1px solid #ddd; border-radius:8px; padding:6px;
-  box-shadow:0 8px 24px rgba(0,0,0,.15);
-}
-.mf-toggle-menu.show { display:block; }
-.mf-toggle-menu button {
-  width:100%; text-align:left; padding:8px 10px; background:transparent; border:0; border-radius:6px; cursor:pointer; color:#333;
-}
-.mf-toggle-menu button:hover { background:#f1f5f9; }
-
 /* 반응형 */
 @media (max-width:1024px){ .mf-plot { height:200px; } }
 @media (max-width:768px){
@@ -154,4 +124,89 @@ body { background:#fff; padding:20px 50px; }
 
 .box5 .mf-toggle-menu > button:hover {
   background: #f3f4f6;
+}
+.daily.row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:8px 0 12px; }
+.daily-status { color:#666; font-size:13px; }
+.daily.panel { border:1px solid #eee; border-radius:12px; padding:14px; margin-top:8px; }
+.daily-summary { font-size:16px; line-height:1.5; }
+.daily-values { margin-top:6px; font-size:14px; color:#555; }
+
+/* === 센서 그래프 (단일 큰 그래프 + 2개 토글) === */
+.box5 { position: relative; }
+
+.mf-controls{
+  display:flex;
+  gap:10px;
+  justify-content:flex-end;
+  align-items:center;
+  margin-bottom:10px;
+}
+
+.mf-control{ position:relative; }
+
+.mf-btn{
+  background:#f9f9f9; color:#333;
+  border:1px solid #ddd; border-radius:10px;
+  padding:8px 12px;
+  cursor:pointer;
+  font-size:14px;
+}
+
+.mf-menu{
+  display:none;
+  position:absolute;
+  right:0; top:40px;
+  min-width:160px;
+  background:#fff;
+  border:1px solid #ddd;
+  border-radius:10px;
+  padding:6px;
+  box-shadow:0 8px 24px rgba(0,0,0,.15);
+  z-index:20;
+}
+.mf-menu.show{ display:block; }
+
+.mf-menu button{
+  width:100%;
+  text-align:left;
+  padding:10px 12px;
+  background:transparent;
+  border:0;
+  border-radius:8px;
+  cursor:pointer;
+  color:#333;
+}
+.mf-menu button:hover{ background:#f1f5f9; }
+
+.mf-plot{
+  width:100%;
+  height:250px;
+  background:#ffffff;
+  border-radius:12px;
+  border:1px solid #e5e7eb;
+}
+.mf-plot canvas{
+  width:100% !important;
+  height:100% !important;
+}
+.mf-cap{
+  margin-top:8px;
+  font-size:13px;
+  text-align:center;
+}
+
+.camera-wrap img {
+  width: 320px !important;
+  height: 240px !important;
+  object-fit: cover;
+}
+
+.datetime-bar {
+  width: 100%;
+  text-align: center;
+  font-size: 18px;
+  font-weight: bold;
+  padding: 10px 0;
+  background-color: #f5f5f5;
+  border-bottom: 1px solid #ddd;
 }

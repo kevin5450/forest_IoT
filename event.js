@@ -1,211 +1,141 @@
-// ======================= event.js (서버가 요약 생성, 클라 주기 로드) =======================
+(function () {
+  const API_BASE = location.origin;
 
-// 1) API (절대 경로)
-const API = "http://127.0.0.1:5001/api/issues/latest";
-const SUMMARY_API = "http://127.0.0.1:5001/api/issues/summary";
-
-// 2) 포맷 유틸
-const pad = (n) => String(n).padStart(2, "0");
-function toLocalTime(tsIso) {
-  if (!tsIso) return "";
-  const d = new Date(tsIso); // 로컬 타임존
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-function todayLocalDate() {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-function isTodayLocal(tsIso) {
-  if (!tsIso) return false;
-  const d = new Date(tsIso);
-  const now = new Date();
-  return (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  );
-}
-
-// 3) 상태 문구(클라-백업용; 서버 메시지가 없을 때만 사용)
-function pickStatement(T, H) {
-  if (T >= 27 && H >= 75) return "날씨가 더워요, 습도도 높아요. 주의";
-  if (T >= 27 && H <= 40) return "덥고 건조해요. 급격한 수분 손실 주의";
-  if (T <= 10 && H >= 70) return "매우 쌀쌀하고 습해요. 응결·곰팡이 주의";
-  if (T <= 18 && H >= 70) return "쌀쌀하고 습해요. 환기/제습 필요";
-  if (T <= 18 && H <= 49) return "쌀쌀하고 건조해요. 보온/가습 고려";
-  if (H >= 70)           return "습도가 매우 높아요. 제습/환기 필수";
-  if (H <= 49)           return "습도가 매우 낮아요. 가습/관수 필요";
-  if (T >= 27)           return "날씨가 더워요";
-  if (T > 18 && T < 27 && H > 49 && H < 70) return "맑네요. 상태가 양호합니다.";
-  return "상태 판단 불가";
-}
-
-// 4) 요약 DOM 보장 (클래스 우선, 없으면 id 백업)
-function ensureSummaryNodes() {
-  const box =
-    document.querySelector(".summary") || document.getElementById("summary");
-  if (!box) return {};
-  let msg =
-    box.querySelector(".summary-msg") || document.getElementById("summary-msg");
-  let avg =
-    box.querySelector(".summary-avg") || document.getElementById("summary-avg");
-  if (!msg) {
-    msg = document.createElement("p");
-    msg.className = "summary-msg";
-    box.appendChild(msg);
+  function getCube() { 
+    const u = new URL(location.href);
+    const q = u.searchParams.get("cube");
+    if (q) return q;
+    try {
+      const s = localStorage.getItem("forestSelectedCube");
+      if (s) return s;
+    } catch {}
+    return "Cube1";
   }
-  if (!avg) {
-    avg = document.createElement("p");
-    avg.className = "summary-avg";
-    box.appendChild(avg);
+
+  function ymdKST(offsetDays = 0) {
+    const ms = Date.now() + (9 * 3600 * 1000) + (offsetDays * 24 * 3600 * 1000);
+    return new Date(ms).toISOString().slice(0, 10);
   }
-  return { msg, avg };
-}
 
-// 5) 이슈 테이블 렌더 (새 데이터 없으면 기존 표시 유지)
-function paint(rowKey, active) {
-  const row = document.querySelector(`tr[data-row="${rowKey}"]`);
-  if (!row) return;
+  function fmtTimeKST(iso) {
+    if (!iso) return "-";
+    const t = new Date(iso).getTime();
+    const k = new Date(t + 9 * 3600 * 1000).toISOString();
+    return k.slice(11, 16);
+  }
 
-  const timeEl = row.querySelector(".time");
-  const msgEl = row.querySelector(".msg");
-
-  if (!active) {
-    // 초기 완전 비어있을 때만 기본 문구
-    if (!timeEl.textContent && !msgEl.textContent.trim()) {
-      msgEl.textContent = "현재 이슈 없음";
-      msgEl.style.fontWeight = "400";
+  const $ = (sel, root = document) => root.querySelector(sel);
+  function setText(el, txt) { if (el) el.textContent = txt; }
+  function setRow(id, timeStr, msg) {
+    const row = document.querySelector(`#issue-table tbody tr[data-row="${id}"]`);
+    if (!row) return;
+    const tCell = row.querySelector(".time");
+    const mCell = row.querySelector(".msg");
+    if (tCell) tCell.textContent = timeStr || "-";
+    if (mCell) mCell.textContent = msg || "현재 이슈 없음";
+  }
+  
+  async function fetchDaily(cube, dateStr) {
+    const url = `${API_BASE}/api/daily/summary?dev=${encodeURIComponent(cube)}&date=${encodeURIComponent(dateStr)}`;
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const arr = await r.json();
+    return (arr && arr[0]) || null;
+  }
+  
+  async function fetchIssues(cube) {
+    const url = `${API_BASE}/api/issues/latest?dev=${encodeURIComponent(cube)}`;
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.json();
+  }
+  
+  function renderDaily(yesterday, daily) {
+    // 상단 배지 & 어제 요약
+    setText($(".diary-date-badge"), `${yesterday} (KST)`);
+    const sumBox = $(".summary");
+    if (!sumBox) return;
+    let p = sumBox.querySelector(".yesterday-line");
+    if (!p) {
+      p = document.createElement("p");
+      p.className = "yesterday-line";
+      sumBox.appendChild(p);
     }
-    return; // 유지
-  }
-
-  timeEl.textContent = toLocalTime(active.time_utc);
-  msgEl.textContent = active.message || "현재 이슈 없음";
-  msgEl.style.fontWeight = "600";
-}
-
-// 6) 최신 이슈 로드 (15초 폴링, 오늘 데이터만 표시)
-async function loadIssues() {
-  try {
-    const res = await fetch(API, { cache: "no-store" });
-    if (!res.ok) {
-      console.warn("API 실패", res.status);
-      return;
+    if (!daily) {
+      p.textContent = "일일 평균 데이터가 없습니다.";
+    } else {
+      const t = daily.avg_temp ?? "-";
+      const h = daily.avg_humidity ?? "-";
+      const l = daily.avg_lux ?? "-";
+      const n = daily.samples ?? 0;
+      const c = daily.comment || "-";
+      p.textContent = `평균 T ${t}℃, H ${h}%, LUX ${l} ${c}`; 
     }
-    const data = await res.json();
-
-    let t = data.temperature?.active || null;
-    let h = data.humidity?.active || null;
-
-    if (t && !isTodayLocal(t.time_utc)) t = null;
-    if (h && !isTodayLocal(h.time_utc)) h = null;
-
-    // 날짜 배지(클래스 우선, 없으면 id)
-    const badge =
-      document.querySelector(".diary-date-badge") ||
-      document.getElementById("diary-date");
-    if (badge) badge.textContent = todayLocalDate();
-
-    paint("temp", t);
-    paint("hum", h);
-  } catch (e) {
-    console.error("loadIssues 에러:", e);
   }
-}
+  
+function renderIssues(issue) {
+    const tAct = issue?.temperature?.active;
+    const hAct = issue?.humidity?.active;
 
-// 7) 요약 표시/캐시
-function paintSummary(msgLine, avgLine) {
-  const { msg, avg } = ensureSummaryNodes();
-  if (!msg || !avg) return;
-  msg.textContent = msgLine || "";
-  avg.textContent = avgLine || "";
-  localStorage.setItem("summary_msg", msgLine || "");
-  localStorage.setItem("summary_avg", avgLine || "");
-  // 날짜는 보존해도 되고 생략해도 됨. 유지 표시 목적이라 생략.
-}
+    // 서버가 주는 완성된 메시지를 그대로 사용
+    const tMsg = tAct ? tAct.message : "온도 이슈: 데이터 없음";
+    const hMsg = hAct ? hAct.message : "습도 이슈: 데이터 없음";
 
-// 캐시 먼저 그리기(날짜 무관: 다음 요약 나오기 전까지 유지)
-function renderSummaryFromCache() {
-  const { msg, avg } = ensureSummaryNodes();
-  if (!msg || !avg) return;
-  msg.textContent = localStorage.getItem("summary_msg") || "";
-  avg.textContent = localStorage.getItem("summary_avg") || "";
-}
+    // 시간 포맷팅
+    const tTime = (tAct && tAct.status !== "ok") ? fmtTimeKST(tAct.time_utc) : "-";
+    const hTime = (hAct && hAct.status !== "ok") ? fmtTimeKST(hAct.time_utc) : "-";
 
-// 8) 서버에서 최신 요약 주기 로드(정오에 페이지 안 떠 있어도 반영)
-async function fetchAndRenderLatestSummary() {
-  try {
-    const res = await fetch(SUMMARY_API, { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!data) return;
+    // 테이블 행 업데이트
+    setRow("temp", tTime, tMsg);
+    setRow("hum",  hTime, hMsg);
 
-    // 서버 포맷 호환: {message, avg:{temp,humidity}} 또는 {stats:{temp:{avg}, humidity:{avg}}}
-    const ta =
-      typeof data?.avg?.temp === "number"
-        ? data.avg.temp
-        : typeof data?.stats?.temp?.avg === "number"
-        ? data.stats.temp.avg
-        : undefined;
-    const ha =
-      typeof data?.avg?.humidity === "number"
-        ? data.avg.humidity
-        : typeof data?.stats?.humidity?.avg === "number"
-        ? data.stats.humidity.avg
-        : undefined;
+    // 이슈 여부 판단 (status가 ok가 아니면 이슈 발생)
+    const hasBadIssue = (tAct && tAct.status !== "ok") || (hAct && hAct.status !== "ok");
 
-    const msg =
-      typeof data?.message === "string" && data.message.trim()
-        ? data.message
-        : typeof ta === "number" && typeof ha === "number"
-        ? pickStatement(ta, ha)
-        : "";
+    const title = $("#issue h4");
+    if (title) {
+      title.textContent = hasBadIssue ? "이슈 발생 내역" : "이슈 없음";
+    }
 
-    const avg =
-      typeof ta === "number" && typeof ha === "number"
-        ? `평균 온도: ${ta}℃ / 평균 습도: ${ha}%`
-        : "";
-
-    // 렌더 + 캐시
-    paintSummary(msg, avg);
-  } catch (e) {
-    console.warn("fetchAndRenderLatestSummary error:", e);
+    const msgBox = $("#issue-msg");
+    if (msgBox) {
+      if (hasBadIssue) {
+        msgBox.textContent = [
+          (tAct && tAct.status !== "ok") ? `${tAct.message} (발생 ${fmtTimeKST(tAct.time_utc)})` : null,
+          (hAct && hAct.status !== "ok") ? `${hAct.message} (발생 ${fmtTimeKST(hAct.time_utc)})` : null
+        ].filter(Boolean).join(" / ");
+      } else {
+        msgBox.textContent = "오늘(자정 이후) 발생한 이슈가 없습니다.";
+      }
+    }
   }
-}
+  async function initDiary() {
+    const cube = getCube();
+    const yesterday = ymdKST(-1);
 
-// 9) 날짜 바뀌어도 요약은 유지(다음 요약 올 때 덮어씀)
-let _lastDate = todayLocalDate();
-function checkDateRollover() {
-  const nowDate = todayLocalDate();
-  if (nowDate !== _lastDate) {
-    _lastDate = nowDate;
+    try {
+      // 어제 평균
+      const daily = await fetchDaily(cube, yesterday);
+      renderDaily(yesterday, daily);
+    } catch (e) {
+      renderDaily(yesterday, null);
+    }
 
-    const badge =
-      document.querySelector(".diary-date-badge") ||
-      document.getElementById("diary-date");
-    if (badge) badge.textContent = nowDate;
-
-    // 표만 리셋 (요약은 유지)
-    paint("temp", null);
-    paint("hum", null);
-
-    // 새 이슈가 있으면 반영
-    loadIssues();
+    try {
+      // 현재/최근 이슈
+      const issues = await fetchIssues(cube);
+      renderIssues(issues);
+    } catch (e) {
+      setRow("temp", "-", "불러오기 실패");
+      setRow("hum",  "-", "불러오기 실패");
+      const title = $("#issue h4"); if (title) title.textContent = "이슈 로딩 실패";
+      const msgBox = $("#issue-msg"); if (msgBox) msgBox.textContent = String(e?.message || e);
+    }
   }
-}
 
-// 10) 초기화
-document.addEventListener("DOMContentLoaded", () => {
-  // 요약: 캐시 → 서버 최신(10분 주기)
-  renderSummaryFromCache();
-  fetchAndRenderLatestSummary();
-  setInterval(fetchAndRenderLatestSummary, 10 * 60 * 1000);
-
-  // 이슈: 15초 폴링
-  loadIssues();
-  setInterval(loadIssues, 15000);
-
-  // 날짜 전환 감지
-  checkDateRollover();
-  setInterval(checkDateRollover, 60 * 1000);
-});
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initDiary);
+  } else {
+    initDiary();
+  }
+})();
